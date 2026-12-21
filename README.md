@@ -40,12 +40,25 @@ Open:
 
 ```bash
 npm install
+docker compose up -d database cache
 npm run db:push
 npm run seed
 npm run dev
 ```
 
-For local development, do not copy the production `.env.example`: the backend defaults to development mode with PostgreSQL at `localhost:5432`, Redis at `localhost:6379`, and the frontend/API at `localhost:5173`/`localhost:4000`. Start the local dependencies with `docker compose up -d database cache` before running the commands above.
+For local development, do not copy the production `.env.example`: the backend defaults to development mode with PostgreSQL at `localhost:5432`, Redis at `localhost:6379`, and the frontend/API at `localhost:5173`/`localhost:4000`. The `db:push` and `seed` scripts load the repository root `.env`, then the backend `.env`, without overriding existing environment variables, and default `DATABASE_URL` to `postgresql://lms:lms@localhost:5432/lms?schema=public` when absent.
+
+For development on a headless host, open `http://samael:5173` from your PC. Vite accepts the `samael` hostname and proxies `/api`, `/uploads` and `/demo` to the backend on the server itself, using `PORT` (default `4000`). The browser only needs frontend port `5173`; leave `VITE_API_URL` unset to use this proxy. An explicit `VITE_API_URL` overrides it and must be reachable from the browser, not just from the server. Restart `npm run dev` after changing the configuration. This development proxy does not change the Docker/Nginx production configuration.
+
+If a production `.env` already exists, its `database` and `cache` hostnames work only inside Docker. For commands running on the host, export `DATABASE_URL` with `localhost` and the published database port, and `REDIS_URL` with `localhost` and the published cache port. Keep the existing database credentials, not necessarily the demo defaults. Also override `NODE_ENV=development` and `CORS_ORIGIN` as appropriate before `npm run dev`. These host-run commands require PostgreSQL and Redis ports published at least on loopback; a Docker-only deployment without published internal services should instead run Prisma inside the backend container.
+
+## Document learning content
+
+Staff can upload MP4, PDF, PPT and PPTX files in the content library and assign them independently or add them to courses. PDF pages and presentation slides are converted to images at upload time; learners move through them in order and can use fullscreen mode. Opening the last page completes the item. Documents are limited to 500 pages; conversion may change presentation fonts or layout and does not preserve animations or media.
+
+Docker installs LibreOffice and Poppler in the backend image. For local backend development, install `libreoffice`, `pdfinfo`, and `pdftoppm` on the host. Rebuild the backend and apply the Prisma schema (`npm run db:push` for local development; Compose runs it at startup) after updating.
+
+The viewer disables text selection, copying and the context menu on pages, but this is a deterrent only: anyone able to view content can still capture or save it.
 
 ## Production configuration
 

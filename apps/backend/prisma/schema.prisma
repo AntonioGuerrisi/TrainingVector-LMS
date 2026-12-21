@@ -74,6 +74,8 @@ model Video {
   description     String
   sourceUrl       String
   mimeType        String          @default("video/mp4")
+  contentType     String          @default("VIDEO")
+  pageCount       Int?
   durationSeconds Int?
   h5pConfig       Json?
   createdById     String?
@@ -123,6 +125,8 @@ model VideoProgress {
   courseId            String?
   watchedSeconds      Float     @default(0)
   lastPositionSeconds Float     @default(0)
+  lastPage            Int       @default(0)
+  reachedPage         Int       @default(0)
   percent             Float     @default(0)
   completed           Boolean   @default(false)
   completedAt         DateTime?

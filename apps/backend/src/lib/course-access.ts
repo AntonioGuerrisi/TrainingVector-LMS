@@ -98,6 +98,8 @@ export function serializeCourse(course: CourseWithVideos, progressRows: VideoPro
       title: entry.video.title,
       description: entry.video.description,
       sourceUrl: entry.video.sourceUrl,
+      contentType: entry.video.contentType,
+      pageCount: entry.video.pageCount,
       durationSeconds: entry.video.durationSeconds,
       h5pConfig: entry.video.h5pConfig,
       position: entry.position,
@@ -108,13 +110,17 @@ export function serializeCourse(course: CourseWithVideos, progressRows: VideoPro
             percent: effectivePercent,
             completed: effectiveCompleted,
             watchedSeconds: progress.watchedSeconds,
-            lastPositionSeconds: progress.lastPositionSeconds
+            lastPositionSeconds: progress.lastPositionSeconds,
+            lastPage: progress.lastPage,
+            reachedPage: progress.reachedPage
           }
         : {
             percent: 0,
             completed: false,
             watchedSeconds: 0,
-            lastPositionSeconds: 0
+            lastPositionSeconds: 0,
+            lastPage: 0,
+            reachedPage: 0
           }
     };
   });

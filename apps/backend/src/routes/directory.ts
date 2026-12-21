@@ -18,7 +18,7 @@ router.get(
         include: { members: { include: { user: { select: { id: true, name: true, email: true } } } } }
       }),
       prisma.video.findMany({
-        select: { id: true, title: true, description: true, sourceUrl: true, durationSeconds: true, h5pConfig: true, createdAt: true },
+        select: { id: true, title: true, description: true, sourceUrl: true, contentType: true, pageCount: true, durationSeconds: true, h5pConfig: true, createdAt: true },
         orderBy: { createdAt: "desc" }
       })
     ]);

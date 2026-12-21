@@ -1,6 +1,5 @@
 import type { Course, CourseProgressReport, DirectoryData, DirectoryVideo, H5PConfig, ProgressReportRow, ReportOverview, Role, User, VideoProgress } from "../types";
-
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
+import { API_URL } from "./config";
 
 type RequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
@@ -66,6 +65,9 @@ export const api = {
       token,
       body: payload
     });
+  },
+  updateDocumentProgress(token: string, payload: { courseId: string; videoId: string; page: number }) {
+    return request<{ progress: VideoProgress }>("/api/progress/document", { method: "POST", token, body: payload });
   },
   h5pEvent(
     token: string,

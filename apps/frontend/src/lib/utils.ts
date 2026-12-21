@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { API_URL } from "./config";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -14,5 +15,5 @@ export function resolveMediaUrl(sourceUrl: string) {
     return sourceUrl;
   }
 
-  return `${import.meta.env.VITE_API_URL ?? "http://localhost:4000"}${sourceUrl}`;
+  return `${API_URL}${sourceUrl}`;
 }

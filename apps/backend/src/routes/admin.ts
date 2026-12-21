@@ -1,5 +1,7 @@
 import { mkdirSync } from "node:fs";
-import { unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { copyFile, rm, unlink } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { Router } from "express";
 import multer from "multer";
@@ -7,6 +9,7 @@ import bcrypt from "bcryptjs";
 import { CourseStatus, Prisma, Role } from "@prisma/client";
 import { z } from "zod";
 import { env } from "../config/env.js";
+import { renderDocument } from "../lib/documents.js";
 import { asyncHandler, HttpError } from "../lib/http.js";
 import { invalidateReports } from "../lib/redis.js";
 import { prisma } from "../lib/prisma.js";
@@ -17,10 +20,9 @@ const router = Router();
 mkdirSync(env.UPLOAD_DIR, { recursive: true });
 
 const storage = multer.diskStorage({
-  destination: (_req, _file, callback) => callback(null, env.UPLOAD_DIR),
+  destination: (_req, _file, callback) => callback(null, os.tmpdir()),
   filename: (_req, file, callback) => {
-    const safeBase = path.basename(file.originalname).replace(/[^a-z0-9._-]/gi, "-").toLowerCase();
-    callback(null, `${Date.now()}-${safeBase}`);
+    callback(null, `lms-upload-${randomUUID()}${path.extname(file.originalname).toLowerCase()}`);
   }
 });
 
@@ -28,8 +30,9 @@ const upload = multer({
   storage,
   limits: { fileSize: 1024 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => {
-    if (file.mimetype !== "video/mp4") {
-      callback(new HttpError(400, "Only MP4 videos are supported"));
+    const extension = path.extname(file.originalname).toLowerCase();
+    if (![".pdf", ".ppt", ".pptx"].includes(extension) && !(extension === ".mp4" && file.mimetype === "video/mp4")) {
+      callback(new HttpError(400, "Only MP4, PDF, PPT and PPTX files are supported"));
       return;
     }
     callback(null, true);
@@ -120,7 +123,12 @@ async function removeUploadedVideoFile(sourceUrl: string) {
     return;
   }
 
-  await unlink(path.join(env.UPLOAD_DIR, path.basename(sourceUrl))).catch(() => undefined);
+  const document = /^\/uploads\/([0-9a-f-]{36})\/page$/.exec(sourceUrl);
+  if (document) {
+    await rm(path.join(env.UPLOAD_DIR, document[1]), { recursive: true, force: true });
+  } else {
+    await unlink(path.join(env.UPLOAD_DIR, path.basename(sourceUrl))).catch(() => undefined);
+  }
 }
 
 router.use(authenticate);
@@ -298,22 +306,44 @@ router.post(
   upload.single("video"),
   asyncHandler<AuthedRequest>(async (req, res) => {
     if (!req.file) {
-      throw new HttpError(400, "Missing MP4 file");
+      throw new HttpError(400, "Missing content file");
     }
 
-    const h5pConfig = req.body.h5pConfig ? JSON.parse(String(req.body.h5pConfig)) : { interactions: [] };
-    const video = await prisma.video.create({
-      data: {
-        title: String(req.body.title ?? req.file.originalname),
-        description: String(req.body.description ?? ""),
-        sourceUrl: `/uploads/${req.file.filename}`,
-        mimeType: req.file.mimetype,
-        durationSeconds: req.body.durationSeconds ? Number(req.body.durationSeconds) : undefined,
-        h5pConfig,
-        createdById: req.user.id
+    const extension = path.extname(req.file.originalname).toLowerCase();
+    const isDocument = extension !== ".mp4";
+    let sourceUrl = "";
+    let pageCount: number | undefined;
+    let video;
+    try {
+      const h5pConfig = isDocument ? { interactions: [] } : req.body.h5pConfig ? JSON.parse(String(req.body.h5pConfig)) : { interactions: [] };
+      if (isDocument) {
+        const rendered = await renderDocument(req.file.path, extension);
+        sourceUrl = rendered.sourceUrl;
+        pageCount = rendered.pageCount;
+      } else {
+        const filename = `${randomUUID()}.mp4`;
+        sourceUrl = `/uploads/${filename}`;
+        await copyFile(req.file.path, path.join(env.UPLOAD_DIR, filename));
+        await rm(req.file.path, { force: true });
       }
-    });
-
+      video = await prisma.video.create({
+        data: {
+          title: String(req.body.title ?? req.file.originalname),
+          description: String(req.body.description ?? ""),
+          sourceUrl,
+          mimeType: req.file.mimetype,
+          contentType: isDocument ? (extension === ".pdf" ? "PDF" : "PRESENTATION") : "VIDEO",
+          pageCount,
+          durationSeconds: req.body.durationSeconds ? Number(req.body.durationSeconds) : undefined,
+          h5pConfig,
+          createdById: req.user.id
+        }
+      });
+    } catch (error) {
+      await rm(req.file.path, { force: true });
+      if (sourceUrl) await removeUploadedVideoFile(sourceUrl);
+      throw error;
+    }
     await invalidateReports();
     res.status(201).json({ video });
   })
@@ -326,7 +356,7 @@ router.put(
     const input = updateVideoSchema.parse(req.body);
     const existingVideo = await prisma.video.findUnique({
       where: { id: req.params.videoId },
-      select: { id: true }
+      select: { id: true, contentType: true }
     });
 
     if (!existingVideo) {
@@ -338,8 +368,8 @@ router.put(
       data: {
         title: input.title,
         description: input.description,
-        durationSeconds: input.durationSeconds,
-        h5pConfig: input.h5pConfig as Prisma.InputJsonValue
+        durationSeconds: existingVideo.contentType === "VIDEO" ? input.durationSeconds : null,
+        h5pConfig: (existingVideo.contentType === "VIDEO" ? input.h5pConfig : { interactions: [] }) as Prisma.InputJsonValue
       }
     });
 
@@ -376,6 +406,10 @@ router.put(
   authorize(Role.PROFESSOR, Role.ADMIN),
   asyncHandler(async (req, res) => {
     const input = h5pConfigSchema.parse(req.body);
+    const existing = await prisma.video.findUnique({ where: { id: req.params.videoId }, select: { contentType: true } });
+    if (!existing || existing.contentType !== "VIDEO") {
+      throw new HttpError(400, "H5P interactions are supported only for videos");
+    }
     const video = await prisma.video.update({
       where: { id: req.params.videoId },
       data: { h5pConfig: input as Prisma.InputJsonValue }

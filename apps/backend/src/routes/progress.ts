@@ -2,8 +2,9 @@ import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { assertVideoUnlocked } from "../lib/course-access.js";
+import { documentPageProgress } from "../lib/document-progress.js";
 import { getCompletedInteractionIds, getRequiredInteractionCompletion } from "../lib/h5p-progress.js";
-import { asyncHandler } from "../lib/http.js";
+import { asyncHandler, HttpError } from "../lib/http.js";
 import { invalidateReports } from "../lib/redis.js";
 import { prisma } from "../lib/prisma.js";
 import { authenticate, type AuthedRequest } from "../middleware/auth.js";
@@ -32,6 +33,34 @@ const h5pEventSchema = z.object({
 router.use(authenticate);
 
 router.post(
+  "/document",
+  asyncHandler<AuthedRequest>(async (req, res) => {
+    const input = z.object({
+      videoId: z.string().min(1),
+      courseId: z.string().min(1).optional(),
+      page: z.number().int().positive()
+    }).parse(req.body);
+    await assertVideoUnlocked(req.user, input.courseId, input.videoId);
+    const courseId = input.courseId?.startsWith("standalone:") ? null : input.courseId ?? null;
+    const document = await prisma.video.findUnique({ where: { id: input.videoId }, select: { contentType: true, pageCount: true } });
+    if (!document || document.contentType === "VIDEO" || !document.pageCount) {
+      throw new HttpError(400, "Invalid document or page");
+    }
+    const existing = await prisma.videoProgress.findFirst({ where: { userId: req.user.id, videoId: input.videoId, courseId } });
+    const pageProgress = documentPageProgress(document.pageCount, existing?.reachedPage ?? 0, input.page);
+    const data = {
+      ...pageProgress,
+      completedAt: pageProgress.completed ? existing?.completedAt ?? new Date() : null
+    };
+    const progress = existing
+      ? await prisma.videoProgress.update({ where: { id: existing.id }, data })
+      : await prisma.videoProgress.create({ data: { ...data, userId: req.user.id, videoId: input.videoId, courseId } });
+    await invalidateReports();
+    res.json({ progress });
+  })
+);
+
+router.post(
   "/video",
   asyncHandler<AuthedRequest>(async (req, res) => {
     const input = progressSchema.parse(req.body);
@@ -41,8 +70,9 @@ router.post(
 
     const video = await prisma.video.findUnique({
       where: { id: input.videoId },
-      select: { durationSeconds: true, h5pConfig: true }
+      select: { durationSeconds: true, h5pConfig: true, contentType: true }
     });
+    if (!video || video.contentType !== "VIDEO") throw new HttpError(400, "Invalid video");
 
     const h5pEvents = await prisma.h5PEvent.findMany({
       where: { userId: req.user.id, videoId: input.videoId, courseId },

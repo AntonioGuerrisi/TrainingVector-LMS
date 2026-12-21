@@ -24,6 +24,8 @@ export type VideoProgress = {
   completed: boolean;
   watchedSeconds: number;
   lastPositionSeconds: number;
+  lastPage?: number;
+  reachedPage?: number;
 };
 
 export type CourseVideo = {
@@ -31,6 +33,8 @@ export type CourseVideo = {
   title: string;
   description: string;
   sourceUrl: string;
+  contentType?: "VIDEO" | "PDF" | "PRESENTATION";
+  pageCount?: number | null;
   durationSeconds?: number;
   h5pConfig?: H5PConfig;
   position: number;
@@ -76,6 +80,8 @@ export type DirectoryVideo = {
   title: string;
   description: string;
   sourceUrl: string;
+  contentType?: "VIDEO" | "PDF" | "PRESENTATION";
+  pageCount?: number | null;
   durationSeconds?: number;
   h5pConfig?: H5PConfig;
   createdAt?: string;

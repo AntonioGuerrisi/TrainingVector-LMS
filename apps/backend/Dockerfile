@@ -14,7 +14,7 @@ RUN npm run build -w @lms/backend
 FROM node:20-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-RUN apk add --no-cache openssl
+RUN apk add --no-cache openssl libreoffice poppler-utils font-dejavu font-liberation
 
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules

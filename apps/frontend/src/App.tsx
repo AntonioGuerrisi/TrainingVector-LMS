@@ -30,6 +30,7 @@ import {
   X
 } from "lucide-react";
 import { api } from "./lib/api";
+import { API_URL } from "./lib/config";
 import { cn, formatPercent, resolveMediaUrl } from "./lib/utils";
 import type { Course, CourseVideo, DirectoryData, DirectoryUser, DirectoryVideo, H5PInteraction, ProgressReportRow, ReportOverview, Role, User } from "./types";
 import { Button } from "./components/ui/button";
@@ -92,7 +93,7 @@ function navigationForRole(role: Role): NavItem[] {
       { id: "groups", label: "Groups", description: "Learner cohorts", icon: Users },
       { id: "courses", label: "Courses", description: "Build paths", icon: Layers },
       { id: "progress", label: "Certification", description: "Review progress", icon: Award },
-      { id: "videos", label: "Videos", description: "Library and H5P", icon: FileVideo },
+      { id: "videos", label: "Content", description: "Library and H5P", icon: FileVideo },
       { id: "reports", label: "Reports", description: "Usage analytics", icon: BarChart3 },
       { id: "settings", label: "Settings", description: "Platform status", icon: Settings }
     ];
@@ -102,7 +103,7 @@ function navigationForRole(role: Role): NavItem[] {
     return [
       { id: "dashboard", label: "Dashboard", description: "Teaching overview", icon: Home },
       { id: "groups", label: "Groups", description: "Learner cohorts", icon: Users },
-      { id: "videos", label: "Videos", description: "Library and H5P", icon: FileVideo },
+      { id: "videos", label: "Content", description: "Library and H5P", icon: FileVideo },
       { id: "courses", label: "Courses", description: "Build paths", icon: Layers },
       { id: "progress", label: "Certification", description: "Review progress", icon: Award },
       { id: "reports", label: "Reports", description: "Course analytics", icon: BarChart3 },
@@ -113,7 +114,7 @@ function navigationForRole(role: Role): NavItem[] {
   return [
     { id: "dashboard", label: "Dashboard", description: "Your progress", icon: Home },
     { id: "catalog", label: "Available courses", description: "Assigned course paths", icon: BookOpenCheck },
-    { id: "videos", label: "Available videos", description: "Standalone videos", icon: FileVideo },
+    { id: "videos", label: "Available content", description: "Standalone content", icon: FileVideo },
     { id: "settings", label: "Settings", description: "Account status", icon: Settings }
   ];
 }
@@ -258,6 +259,8 @@ export function App() {
             title: directoryVideo.title,
             description: directoryVideo.description,
             sourceUrl: directoryVideo.sourceUrl,
+            contentType: directoryVideo.contentType,
+            pageCount: directoryVideo.pageCount,
             durationSeconds: directoryVideo.durationSeconds,
             h5pConfig: directoryVideo.h5pConfig,
             position: 1,
@@ -628,20 +631,20 @@ function StudentVideosPage({ courses, onSelectLearning }: { courses: Course[]; o
           <CardContent className="space-y-3">
             <div className="h-2 rounded-full bg-muted"><div className="h-2 rounded-full bg-primary" style={{ width: `${video.progress.percent}%` }} /></div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground"><FileVideo className="h-4 w-4" aria-hidden="true" />{video.h5pConfig?.interactions?.length ?? 0} H5P interactions</div>
-              <Button onClick={() => onSelectLearning(course.id, video.id)}><PlayCircle className="h-4 w-4" aria-hidden="true" />Open video</Button>
+              <div className="flex items-center gap-2 text-sm text-muted-foreground"><FileVideo className="h-4 w-4" aria-hidden="true" />{video.contentType && video.contentType !== "VIDEO" ? `${video.contentType} · ${video.pageCount} pages` : `${video.h5pConfig?.interactions?.length ?? 0} H5P interactions`}</div>
+              <Button onClick={() => onSelectLearning(course.id, video.id)}><PlayCircle className="h-4 w-4" aria-hidden="true" />Open content</Button>
             </div>
           </CardContent>
         </Card>
       ))}
-      {standaloneVideos.length === 0 && <EmptyState title="No available videos" description="Standalone videos assigned to you will appear here." />}
+      {standaloneVideos.length === 0 && <EmptyState title="No available content" description="Standalone content assigned to you will appear here." />}
     </div>
   );
 }
 
 function LearningWorkspace({ token, course, video, onSelectLearning, onProgressSaved, onToast }: { token: string; course: Course; video: CourseVideo; onSelectLearning: (courseId: string, videoId?: string) => void; onProgressSaved: ProgressSavedHandler; onToast: (toast: ToastState) => void }) {
   if (isStandaloneCourse(course)) {
-    return <LearningPanel token={token} course={course} video={video} onProgressSaved={onProgressSaved} onToast={onToast} />;
+    return <LearningContent token={token} course={course} video={video} onProgressSaved={onProgressSaved} onToast={onToast} />;
   }
 
   return (
@@ -662,8 +665,91 @@ function LearningWorkspace({ token, course, video, onSelectLearning, onProgressS
           </div>
         </CardContent>
       </Card>
-      <LearningPanel token={token} course={course} video={video} onProgressSaved={onProgressSaved} onToast={onToast} />
+      <LearningContent token={token} course={course} video={video} onProgressSaved={onProgressSaved} onToast={onToast} />
     </div>
+  );
+}
+
+function LearningContent(props: { token: string; course: Course; video: CourseVideo; onProgressSaved: ProgressSavedHandler; onToast: (toast: ToastState) => void }) {
+  return props.video.contentType && props.video.contentType !== "VIDEO"
+    ? <DocumentPanel key={`${props.course.id}:${props.video.id}`} {...props} />
+    : <LearningPanel {...props} />;
+}
+
+function DocumentPanel({ token, course, video, onProgressSaved, onToast }: { token: string; course: Course; video: CourseVideo; onProgressSaved: ProgressSavedHandler; onToast: (toast: ToastState) => void }) {
+  const count = video.pageCount ?? 0;
+  const [page, setPage] = useState(Math.max(1, video.progress.lastPage ?? 1));
+  const [progress, setProgress] = useState(video.progress);
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState("");
+  const [status, setStatus] = useState<"loading" | "saving" | "ready" | "save-error" | "image-error">("loading");
+  const [imageAttempt, setImageAttempt] = useState(0);
+  const label = video.contentType === "PDF" ? "Page" : "Slide";
+  const imageUrl = `${resolveMediaUrl(video.sourceUrl)}-${String(page).padStart(String(count).length, "0")}.png`;
+
+  useEffect(() => {
+    const handleFullscreenChange = () => setFullscreen(document.fullscreenElement === viewerRef.current);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
+  }, []);
+
+  async function toggleFullscreen() {
+    setFullscreenError("");
+    try {
+      if (document.fullscreenElement === viewerRef.current) {
+        await document.exitFullscreen();
+      } else if (viewerRef.current?.requestFullscreen) {
+        await viewerRef.current.requestFullscreen();
+      } else {
+        throw new Error("Fullscreen is not supported by this browser");
+      }
+    } catch (error) {
+      setFullscreenError(error instanceof Error ? error.message : "Unable to enter fullscreen");
+    }
+  }
+
+  async function savePage() {
+    setStatus("saving");
+    try {
+      const result = await api.updateDocumentProgress(token, { courseId: course.id, videoId: video.id, page });
+      setProgress(result.progress);
+      setStatus("ready");
+      await onProgressSaved();
+    } catch (error) {
+      setStatus("save-error");
+      onToast({ type: "error", message: error instanceof Error ? error.message : "Could not save progress" });
+    }
+  }
+
+  function navigate(next: number) {
+    setStatus("loading");
+    setPage(next);
+  }
+
+  if (!count) return <EmptyState title="Document unavailable" description="This document has no pages." />;
+  return (
+    <Card>
+      <CardHeader><CardTitle>{video.title}</CardTitle><p className="text-sm text-muted-foreground">{video.description}</p></CardHeader>
+      <CardContent>
+        <div ref={viewerRef} className={cn("space-y-3 bg-white", fullscreen && "flex h-screen flex-col space-y-0 gap-3 p-3")}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" disabled={page <= 1 || status !== "ready"} onClick={() => navigate(page - 1)}>Previous</Button>
+            <span className="text-sm" aria-live="polite">{label} {page} / {count}</span>
+            <Button variant="outline" disabled={page >= count || status !== "ready"} onClick={() => navigate(page + 1)}>Next</Button>
+            <Button variant="outline" aria-pressed={fullscreen} onClick={() => { void toggleFullscreen(); }}>{fullscreen ? "Exit fullscreen" : "Fullscreen"}</Button>
+            <span className="ml-auto text-sm">Progress: {formatPercent(progress.percent)}</span>
+          </div>
+          <div className={cn("select-none overflow-auto rounded-md bg-slate-200 p-3", fullscreen && "flex min-h-0 flex-1 items-center justify-center")} onContextMenu={(event) => event.preventDefault()} onCopy={(event) => event.preventDefault()}>
+            <img key={`${page}:${imageAttempt}`} className={cn("mx-auto w-full shadow", fullscreen && "h-full object-contain shadow-none")} src={imageUrl} alt={`${label} ${page} of ${count}`} draggable={false} onDragStart={(event) => event.preventDefault()} onLoad={() => { void savePage(); }} onError={() => { setStatus("image-error"); onToast({ type: "error", message: "Unable to load document page" }); }} />
+          </div>
+          {status === "saving" && <p className="text-sm text-muted-foreground">Saving progress...</p>}
+          {status === "save-error" && <Button variant="outline" onClick={() => { void savePage(); }}>Retry saving progress</Button>}
+          {status === "image-error" && <Button variant="outline" onClick={() => { setStatus("loading"); setImageAttempt((value) => value + 1); }}>Retry loading page</Button>}
+          {fullscreenError && <p role="alert" className="text-sm text-destructive">{fullscreenError}</p>}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -993,7 +1079,7 @@ function VideoManagementPage({ token, directory, onRunAction, onPreviewVideo }: 
   }
 
   async function uploadVideo() {
-    if (!file) throw new Error("Select an MP4 file");
+    if (!file) throw new Error("Select an MP4, PDF, PPT or PPTX file");
     const formData = new FormData();
     formData.set("video", file);
     formData.set("title", form.title || file.name);
@@ -1006,37 +1092,38 @@ function VideoManagementPage({ token, directory, onRunAction, onPreviewVideo }: 
 
   async function deleteSelectedVideos() {
     const videoIds = [...selectedVideoIds];
-    if (videoIds.length === 0) throw new Error("Select at least one video");
+    if (videoIds.length === 0) throw new Error("Select at least one item");
     await api.deleteVideos(token, videoIds);
     setSelectedVideoIds(new Set());
   }
 
   function confirmDeleteSelectedVideos() {
     const videoCount = selectedVideoIds.size;
-    if (videoCount === 0 || !window.confirm(`Delete ${videoCount} selected video${videoCount === 1 ? "" : "s"}?`)) {
+    if (videoCount === 0 || !window.confirm(`Delete ${videoCount} selected item${videoCount === 1 ? "" : "s"}?`)) {
       return;
     }
 
-    void onRunAction(deleteSelectedVideos, "Selected videos deleted");
+    void onRunAction(deleteSelectedVideos, "Selected items deleted");
   }
 
   return (
     <div className="grid gap-4 xl:grid-cols-[420px_minmax(0,1fr)]">
       <div className="space-y-4">
         <Card>
-          <CardHeader><CardTitle>Upload MP4</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Upload content</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            <input className="field" placeholder="Video title" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
+            <input className="field" placeholder="Content title" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
             <textarea className="textarea-field" placeholder="Description" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
-            <input className="field" type="file" accept="video/mp4" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-            <Button variant="secondary" onClick={() => onRunAction(uploadVideo, "Video uploaded")}><Upload className="h-4 w-4" aria-hidden="true" />Upload</Button>
+            <input className="field" type="file" accept=".mp4,.pdf,.ppt,.pptx" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+            <p className="text-sm text-muted-foreground">MP4, PDF, PPT or PPTX. Documents are converted into pages.</p>
+            <Button variant="secondary" onClick={() => onRunAction(uploadVideo, "Content uploaded")}><Upload className="h-4 w-4" aria-hidden="true" />Upload</Button>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle>Video library</CardTitle>
+              <CardTitle>Content library</CardTitle>
               <Button variant="destructive" size="sm" disabled={selectedVideoIds.size === 0} onClick={confirmDeleteSelectedVideos}><Trash2 className="h-4 w-4" aria-hidden="true" />Delete selected</Button>
             </div>
           </CardHeader>
@@ -1046,17 +1133,17 @@ function VideoManagementPage({ token, directory, onRunAction, onPreviewVideo }: 
                 <input type="checkbox" checked={selectedVideoIds.has(video.id)} onChange={() => toggleVideoSelection(video.id)} aria-label={`Select ${video.title}`} />
                 <button className="min-w-0 text-left" onClick={() => setSelectedVideoId(video.id)} type="button">
                   <span className="block truncate text-sm font-semibold">{video.title}</span>
-                  <span className="text-xs text-muted-foreground">{video.h5pConfig?.interactions?.length ?? 0} H5P checks</span>
+                  <span className="text-xs text-muted-foreground">{video.contentType && video.contentType !== "VIDEO" ? `${video.contentType} · ${video.pageCount} pages` : `${video.h5pConfig?.interactions?.length ?? 0} H5P checks`}</span>
                 </button>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               </div>
             ))}
-            {directory.videos.length === 0 && <EmptyInline title="No videos" description="Uploaded videos will appear here." />}
+            {directory.videos.length === 0 && <EmptyInline title="No content" description="Uploaded content will appear here." />}
           </CardContent>
         </Card>
       </div>
 
-      {selectedVideo ? <VideoDetailEditor token={token} video={selectedVideo} onRunAction={onRunAction} onPreviewVideo={onPreviewVideo} /> : <EmptyState title="No video selected" description="Upload or select a video to edit metadata and H5P checkpoints." />}
+      {selectedVideo ? <VideoDetailEditor token={token} video={selectedVideo} onRunAction={onRunAction} onPreviewVideo={onPreviewVideo} /> : <EmptyState title="No content selected" description="Upload or select content to edit its details." />}
     </div>
   );
 }
@@ -1083,20 +1170,20 @@ function VideoDetailEditor({ token, video, onRunAction, onPreviewVideo }: { toke
     <Card>
       <CardHeader>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div><CardTitle>Edit video</CardTitle><p className="mt-1 text-sm text-muted-foreground">{video.title}</p></div>
+          <div><CardTitle>Edit content</CardTitle><p className="mt-1 text-sm text-muted-foreground">{video.title}</p></div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => onPreviewVideo(video.id)}><PlayCircle className="h-4 w-4" aria-hidden="true" />Preview video</Button>
-            <Button onClick={() => onRunAction(saveVideo, "Video saved")}><Save className="h-4 w-4" aria-hidden="true" />Save video</Button>
+            <Button variant="outline" onClick={() => onPreviewVideo(video.id)}><PlayCircle className="h-4 w-4" aria-hidden="true" />Preview</Button>
+            <Button onClick={() => onRunAction(saveVideo, "Content saved")}><Save className="h-4 w-4" aria-hidden="true" />Save</Button>
           </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_180px]">
           <label className="text-sm font-medium">Title<input className="field mt-1" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
-          <label className="text-sm font-medium">Duration<input className="field mt-1" type="number" min="1" placeholder="Seconds" value={form.durationSeconds} onChange={(event) => setForm({ ...form, durationSeconds: event.target.value })} /></label>
+          {(!video.contentType || video.contentType === "VIDEO") && <label className="text-sm font-medium">Duration<input className="field mt-1" type="number" min="1" placeholder="Seconds" value={form.durationSeconds} onChange={(event) => setForm({ ...form, durationSeconds: event.target.value })} /></label>}
         </div>
         <label className="block text-sm font-medium">Description<textarea className="textarea-field mt-1" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-        <H5PInteractionEditor interactions={interactions} durationSeconds={Number(form.durationSeconds)} onChange={setInteractions} />
+        {(!video.contentType || video.contentType === "VIDEO") && <H5PInteractionEditor interactions={interactions} durationSeconds={Number(form.durationSeconds)} onChange={setInteractions} />}
       </CardContent>
     </Card>
   );
@@ -1212,7 +1299,7 @@ function CourseManagementWorkspace({ token, courses, directory, onRunAction }: {
               <div key={course.id} className={cn("grid gap-3 rounded-md border bg-white p-3 lg:grid-cols-[minmax(0,1fr)_auto]", editingCourse?.id === course.id && "border-primary bg-primary/10")}>
                 <button className="min-w-0 text-left" type="button" onClick={() => setEditingCourseId(course.id)}>
                   <span className="block truncate text-sm font-semibold">{course.title}</span>
-                  <span className="text-xs text-muted-foreground">{course.totalVideos} videos - {course.status}</span>
+                  <span className="text-xs text-muted-foreground">{course.totalVideos} items - {course.status}</span>
                 </button>
                 <div className="flex items-center gap-2">
                   <Button size="icon" variant="outline" title="Edit course" aria-label="Edit course" onClick={() => setEditingCourseId(course.id)}><Pencil className="h-4 w-4" aria-hidden="true" /></Button>
@@ -1253,19 +1340,19 @@ function CourseManagementWorkspace({ token, courses, directory, onRunAction }: {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Sequence videos</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Sequence content</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <select className="field" value={attachForm.courseId} onChange={(event) => setAttachForm({ ...attachForm, courseId: event.target.value })}>{activeCourses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select>
             <select className="field" value={attachForm.videoId} onChange={(event) => setAttachForm({ ...attachForm, videoId: event.target.value })}>{directory.videos.map((video) => <option key={video.id} value={video.id}>{video.title}</option>)}</select>
             <div className="grid grid-cols-[1fr_auto] gap-3"><input className="field" type="number" min="1" value={attachForm.position} onChange={(event) => setAttachForm({ ...attachForm, position: event.target.value })} /><label className="flex h-10 items-center gap-2 rounded-md border bg-white px-3 text-sm"><input type="checkbox" checked={attachForm.gatePrevious} onChange={(event) => setAttachForm({ ...attachForm, gatePrevious: event.target.checked })} />Gate</label></div>
-            <Button variant="secondary" disabled={!attachForm.courseId || !attachForm.videoId} onClick={() => onRunAction(() => api.attachVideo(token, attachForm.courseId, { videoId: attachForm.videoId, position: Number(attachForm.position), gatePrevious: attachForm.gatePrevious }), "Video linked")}><ChevronRight className="h-4 w-4" aria-hidden="true" />Link video</Button>
+            <Button variant="secondary" disabled={!attachForm.courseId || !attachForm.videoId} onClick={() => onRunAction(() => api.attachVideo(token, attachForm.courseId, { videoId: attachForm.videoId, position: Number(attachForm.position), gatePrevious: attachForm.gatePrevious }), "Content linked")}><ChevronRight className="h-4 w-4" aria-hidden="true" />Link content</Button>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader><CardTitle>Assign learning</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            <div className="grid grid-cols-2 gap-2"><select className="field" value={assignmentForm.contentType} onChange={(event) => setAssignmentForm({ ...assignmentForm, contentType: event.target.value })}><option value="course">Course</option><option value="video">Video</option></select><select className="field" value={assignmentForm.targetType} onChange={(event) => setAssignmentForm({ ...assignmentForm, targetType: event.target.value })}><option value="group">Group</option><option value="user">User</option></select></div>
+            <div className="grid grid-cols-2 gap-2"><select className="field" value={assignmentForm.contentType} onChange={(event) => setAssignmentForm({ ...assignmentForm, contentType: event.target.value })}><option value="course">Course</option><option value="video">Content item</option></select><select className="field" value={assignmentForm.targetType} onChange={(event) => setAssignmentForm({ ...assignmentForm, targetType: event.target.value })}><option value="group">Group</option><option value="user">User</option></select></div>
             {assignmentForm.contentType === "course" ? <select className="field" value={assignmentForm.courseId} onChange={(event) => setAssignmentForm({ ...assignmentForm, courseId: event.target.value })}>{activeCourses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select> : <select className="field" value={assignmentForm.videoId} onChange={(event) => setAssignmentForm({ ...assignmentForm, videoId: event.target.value })}>{directory.videos.map((video) => <option key={video.id} value={video.id}>{video.title}</option>)}</select>}
             {assignmentForm.targetType === "group" ? <select className="field" value={assignmentForm.groupId} onChange={(event) => setAssignmentForm({ ...assignmentForm, groupId: event.target.value })}>{directory.groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select> : <select className="field" value={assignmentForm.userId} onChange={(event) => setAssignmentForm({ ...assignmentForm, userId: event.target.value })}>{directory.users.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} - {roleLabel(entry.role)}</option>)}</select>}
             <input className="field" type="datetime-local" value={assignmentForm.dueAt} onChange={(event) => setAssignmentForm({ ...assignmentForm, dueAt: event.target.value })} />
@@ -1327,7 +1414,7 @@ function SettingsPage({ token, user, onRunAction }: { token: string; user: User;
       <Card className="lg:col-span-2">
         <CardHeader><CardTitle>Platform settings</CardTitle></CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-3">
-          <CompactItem title="API endpoint" detail={import.meta.env.VITE_API_URL ?? "http://localhost:4000"} />
+          <CompactItem title="API endpoint" detail={API_URL || window.location.origin} />
           <CompactItem title="Demo data" detail="Docker Compose seeds demo users when SEED_DEMO_DATA is enabled." />
           <CompactItem title="Versioning" detail="Application version is managed through VERSION and npm scripts." />
         </CardContent>

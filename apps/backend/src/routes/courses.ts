@@ -100,6 +100,8 @@ router.get(
               title: assignment.video.title,
               description: assignment.video.description,
               sourceUrl: assignment.video.sourceUrl,
+              contentType: assignment.video.contentType,
+              pageCount: assignment.video.pageCount,
               durationSeconds: assignment.video.durationSeconds,
               h5pConfig: assignment.video.h5pConfig,
               position: 1,
@@ -110,13 +112,17 @@ router.get(
                   percent: effectivePercent,
                   completed: effectiveCompleted,
                     watchedSeconds: progress.watchedSeconds,
-                    lastPositionSeconds: progress.lastPositionSeconds
+                    lastPositionSeconds: progress.lastPositionSeconds,
+                    lastPage: progress.lastPage,
+                    reachedPage: progress.reachedPage
                   }
                 : {
                     percent: 0,
                     completed: false,
                     watchedSeconds: 0,
-                    lastPositionSeconds: 0
+                    lastPositionSeconds: 0,
+                    lastPage: 0,
+                    reachedPage: 0
                   }
             }
           ]
@@ -164,6 +170,8 @@ router.get(
               title: video.title,
               description: video.description,
               sourceUrl: video.sourceUrl,
+              contentType: video.contentType,
+              pageCount: video.pageCount,
               durationSeconds: video.durationSeconds,
               h5pConfig: video.h5pConfig,
               position: 1,
@@ -174,13 +182,17 @@ router.get(
                   percent: effectivePercent,
                   completed: effectiveCompleted,
                     watchedSeconds: progress.watchedSeconds,
-                    lastPositionSeconds: progress.lastPositionSeconds
+                    lastPositionSeconds: progress.lastPositionSeconds,
+                    lastPage: progress.lastPage,
+                    reachedPage: progress.reachedPage
                   }
                 : {
                     percent: 0,
                     completed: false,
                     watchedSeconds: 0,
-                    lastPositionSeconds: 0
+                    lastPositionSeconds: 0,
+                    lastPage: 0,
+                    reachedPage: 0
                   }
             }
           ]
