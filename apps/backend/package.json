@@ -1,6 +1,6 @@
 {
   "name": "@lms/backend",
-  "version": "0.8.0+21",
+  "version": "0.8.1+22",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,6 +8,7 @@
     "build": "prisma generate && tsc",
     "start": "node dist/index.js",
     "db:push": "node scripts/prisma.mjs db push",
+    "admin:create": "node scripts/create-admin.mjs",
     "seed": "node scripts/prisma.mjs db seed"
   },
   "dependencies": {

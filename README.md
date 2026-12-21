@@ -80,6 +80,20 @@ Set `CORS_ORIGIN` to the exact public frontend origin, and `VITE_API_URL` to the
 
 Keep `NODE_ENV=production` and `SEED_DEMO_DATA=false` for real production data. Enable demo seeding only on a demonstration instance: it creates known demo credentials and resets their passwords on each startup. The Compose example is a starting point, not production hardening: configure HTTPS and restrict or remove public database/cache port exposure.
 
+### First administrator (without demo data)
+
+After the backend has started and applied the database schema, create the initial administrator in an interactive terminal:
+
+```bash
+docker compose exec backend npm run admin:create
+```
+
+For a host-run backend, apply the schema with `npm run db:push`, then run `npm run admin:create` from the repository root. It uses the same database configuration as `db:push`.
+
+The command asks for a name, email, password and password confirmation. Password input is hidden, must contain at least 12 characters and must not exceed 72 UTF-8 bytes. No credentials are passed in command arguments, and no demo courses or users are created. Sign in with the email and password you chose.
+
+The command refuses to run when any administrator already exists, including an administrator created by the demo seed. It never resets passwords or promotes existing users. Use the existing administrator account to manage additional users. Keep `SEED_DEMO_DATA=false`.
+
 Demo accounts created by the seed script:
 
 - Admin: `admin@lms.local` / `admin123`

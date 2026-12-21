@@ -1,6 +1,6 @@
 {
   "name": "video-lms-platform",
-  "version": "0.8.0+21",
+  "version": "0.8.1+22",
   "private": true,
   "workspaces": [
     "apps/*"
@@ -12,6 +12,7 @@
     "dev:frontend": "npm run dev -w @lms/frontend",
     "build": "npm run build --workspaces",
     "db:push": "npm run db:push -w @lms/backend",
+    "admin:create": "npm run admin:create -w @lms/backend",
     "seed": "npm run seed -w @lms/backend",
     "version:bump": "node scripts/bump-version.mjs",
     "version:set": "node scripts/bump-version.mjs set",
