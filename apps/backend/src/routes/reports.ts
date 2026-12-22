@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { cached } from "../lib/redis.js";
 import { asyncHandler, HttpError } from "../lib/http.js";
 import { prisma } from "../lib/prisma.js";
+import { certificationProgressInclude, serializeCertificationProgress } from "../lib/certifications.js";
 import { authenticate, authorize, type AuthedRequest } from "../middleware/auth.js";
 
 const router = Router();
@@ -62,15 +63,11 @@ router.get(
   "/progress",
   asyncHandler<AuthedRequest>(async (_req, res) => {
     const progress = await prisma.videoProgress.findMany({
-      include: {
-        user: { select: { id: true, name: true, email: true } },
-        video: { select: { id: true, title: true } },
-        course: { select: { id: true, title: true } }
-      },
+      include: certificationProgressInclude,
       orderBy: { updatedAt: "desc" }
     });
 
-    res.json({ progress });
+    res.json({ progress: await serializeCertificationProgress(prisma, progress) });
   })
 );
 

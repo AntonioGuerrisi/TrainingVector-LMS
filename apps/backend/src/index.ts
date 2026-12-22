@@ -14,6 +14,7 @@ import { coursesRouter } from "./routes/courses.js";
 import { directoryRouter } from "./routes/directory.js";
 import { progressRouter } from "./routes/progress.js";
 import { reportsRouter } from "./routes/reports.js";
+import { certificationsRouter } from "./routes/certifications.js";
 import { errorHandler, notFound } from "./middleware/error.js";
 
 const app = express();
@@ -35,6 +36,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/courses", coursesRouter);
 app.use("/api/progress", progressRouter);
 app.use("/api/reports", reportsRouter);
+app.use("/api/certifications", certificationsRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/assignments", assignmentsRouter);
 app.use("/api/directory", directoryRouter);

@@ -120,4 +120,27 @@ export type ProgressReportRow = {
   user: Pick<User, "id" | "name" | "email">;
   video: Pick<DirectoryVideo, "id" | "title">;
   course?: Pick<Course, "id" | "title"> | null;
+  canCertify: boolean;
+  certification: Certification | null;
+};
+
+export type Certification = {
+  id: string;
+  progressId: string | null;
+  learnerName: string;
+  learnerEmail: string;
+  contentTitle: string;
+  courseTitle: string | null;
+  contentType: string;
+  percent: number;
+  completedAt: string | null;
+  issuedAt: string;
+  issuedByName: string;
+};
+
+export type Transcript = {
+  user: Pick<User, "id" | "name" | "email">;
+  generatedAt: string;
+  progress: ProgressReportRow[];
+  certifications: Certification[];
 };

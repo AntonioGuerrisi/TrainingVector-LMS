@@ -60,6 +60,24 @@ Docker installs LibreOffice and Poppler in the backend image. For local backend 
 
 The viewer disables text selection, copying and the context menu on pages, but this is a deterrent only: anyone able to view content can still capture or save it.
 
+## Progress certification and transcripts
+
+Completion and certification are separate. A completed video, PDF or presentation is eligible for manual review; it is not automatically certified. Professors and administrators can use **Certification** to select a learner and issue an internal completion attestation for a content item, either within a course or as a standalone assignment. This does not issue a course-level diploma or an accredited qualification.
+
+The server checks the recorded completion plus all current H5P checkpoints, or every PDF page/presentation slide, before accepting an attestation. It stores a unique certificate ID, learner and content snapshots, evidence, issuer and issue date. Repeated requests do not create duplicate attestations or change the issuer. Attestations are historical records: later edits, progress changes or content deletion do not rewrite them. There is no revocation or reissue workflow in this initial version.
+
+Select a learner in **Certification** to view and export their transcript as CSV. Students have **My transcript**, where they can only view/export their own activity and attestations. Transcripts contain recorded activity, not unstarted assignments; CSV includes the certification ID, date and issuer, and preserves attestations for deleted content.
+
+Apply the updated Prisma schema before starting the updated backend (`npm run db:push` for a host-run backend; Docker applies it at startup). Run integration checks against an isolated temporary schema with:
+
+```bash
+npm run build
+LMS_TEST_DATABASE_URL='postgresql://lms:lms@localhost:5432/lms?schema=public' \
+  node --test apps/backend/scripts/certifications.integration.test.mjs
+```
+
+Use your test database credentials. The test creates and removes its own schema; it does not modify existing users or progress.
+
 ## Production configuration
 
 Only for production deployment, copy the configuration template at the repository root:

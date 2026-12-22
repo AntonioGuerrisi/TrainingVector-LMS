@@ -1,4 +1,4 @@
-import type { Course, CourseProgressReport, DirectoryData, DirectoryVideo, H5PConfig, ProgressReportRow, ReportOverview, Role, User, VideoProgress } from "../types";
+import type { Certification, Course, CourseProgressReport, DirectoryData, DirectoryVideo, H5PConfig, ProgressReportRow, ReportOverview, Role, Transcript, User, VideoProgress } from "../types";
 import { API_URL } from "./config";
 
 type RequestOptions = Omit<RequestInit, "body"> & {
@@ -87,6 +87,22 @@ export const api = {
   },
   progressReport(token: string) {
     return request<{ progress: ProgressReportRow[] }>("/api/reports/progress", { token });
+  },
+  certifyProgress(token: string, progressId: string) {
+    return request<{ certification: Certification }>("/api/certifications", { method: "POST", token, body: { progressId } });
+  },
+  transcript(token: string, userId: string) {
+    return request<{ transcript: Transcript }>(`/api/certifications/transcripts/${encodeURIComponent(userId)}`, { token });
+  },
+  async transcriptCsv(token: string, userId: string) {
+    const response = await fetch(`${API_URL}/api/certifications/transcripts/${encodeURIComponent(userId)}/export`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({ message: "Export failed" }));
+      throw new Error(problem.message ?? "Export failed");
+    }
+    return response.blob();
   },
   directory(token: string) {
     return request<DirectoryData>("/api/directory", { token });

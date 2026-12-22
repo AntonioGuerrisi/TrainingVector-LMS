@@ -33,6 +33,8 @@ model User {
   userAssignments       Assignment[]    @relation("UserAssignments")
   progress              VideoProgress[]
   h5pEvents             H5PEvent[]
+  certifications        Certification[] @relation("CertifiedLearner")
+  certificationsIssued  Certification[] @relation("CertificationIssuer")
 }
 
 model Group {
@@ -135,8 +137,31 @@ model VideoProgress {
   user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   video               Video     @relation(fields: [videoId], references: [id], onDelete: Cascade)
   course              Course?   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  certification       Certification?
 
   @@unique([userId, videoId, courseId])
+}
+
+model Certification {
+  id              String         @id @default(cuid())
+  progressId      String?        @unique
+  progress        VideoProgress? @relation(fields: [progressId], references: [id], onDelete: SetNull)
+  userId          String?
+  user            User?          @relation("CertifiedLearner", fields: [userId], references: [id], onDelete: SetNull)
+  issuedById      String?
+  issuedBy        User?          @relation("CertificationIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  learnerName     String
+  learnerEmail    String
+  contentTitle    String
+  courseTitle     String?
+  contentType     String
+  percent         Float
+  completedAt     DateTime?
+  issuedAt        DateTime       @default(now())
+  issuedByName    String
+  evidence        Json
+
+  @@index([userId, issuedAt])
 }
 
 model H5PEvent {

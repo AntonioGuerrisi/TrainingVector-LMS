@@ -35,6 +35,7 @@ import { cn, formatPercent, resolveMediaUrl } from "./lib/utils";
 import type { Course, CourseVideo, DirectoryData, DirectoryUser, DirectoryVideo, H5PInteraction, ProgressReportRow, ReportOverview, Role, User } from "./types";
 import { Button } from "./components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./components/ui/card";
+import { CertificationPage } from "./components/CertificationPage";
 
 type ToastState = { type: "success" | "error" | "info"; message: string } | null;
 type ProgressSavedHandler = () => void | Promise<void>;
@@ -115,6 +116,7 @@ function navigationForRole(role: Role): NavItem[] {
     { id: "dashboard", label: "Dashboard", description: "Your progress", icon: Home },
     { id: "catalog", label: "Available courses", description: "Assigned course paths", icon: BookOpenCheck },
     { id: "videos", label: "Available content", description: "Standalone content", icon: FileVideo },
+    { id: "progress", label: "My transcript", description: "Progress and attestations", icon: Award },
     { id: "settings", label: "Settings", description: "Account status", icon: Settings }
   ];
 }
@@ -432,6 +434,10 @@ function PageRouter({
     );
   }
 
+  if (activePage === "progress") {
+    return <CertificationPage token={token} user={user} courses={courses} users={directory?.users ?? []} progressRows={progressRows} onRunAction={onRunAction} />;
+  }
+
   if (!directory && activePage !== "settings") {
     return <EmptyState title="Management data unavailable" description="Refresh the workspace or sign in with a staff account." />;
   }
@@ -446,10 +452,6 @@ function PageRouter({
 
   if (activePage === "courses" && directory) {
     return <CourseManagementWorkspace token={token} courses={courses.filter((course) => !isStandaloneCourse(course))} directory={directory} onRunAction={onRunAction} />;
-  }
-
-  if (activePage === "progress") {
-    return <ProgressCertificationPage courses={courses} progressRows={progressRows} />;
   }
 
   if (activePage === "reports") {
@@ -1365,12 +1367,6 @@ function CourseManagementWorkspace({ token, courses, directory, onRunAction }: {
   );
 }
 
-function ProgressCertificationPage({ courses, progressRows }: { courses: Course[]; progressRows: ProgressReportRow[] }) {
-  const [courseFilter, setCourseFilter] = useState("all");
-  const filteredRows = courseFilter === "all" ? progressRows : progressRows.filter((row) => row.course?.id === courseFilter);
-  return <Card><CardHeader><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle>Certification queue</CardTitle><p className="mt-1 text-sm text-muted-foreground">Review learner progress before issuing course certification.</p></div><select className="field max-w-xs" value={courseFilter} onChange={(event) => setCourseFilter(event.target.value)}><option value="all">All courses</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select></div></CardHeader><CardContent><ProgressTable rows={filteredRows} /></CardContent></Card>;
-}
-
 function ReportsPage({ overview, courses, progressRows }: { overview: ReportOverview | null; courses: Course[]; progressRows: ProgressReportRow[] }) {
   const metrics = overview ? [{ label: "Courses", value: overview.courses, icon: BookOpenCheck }, { label: "Videos", value: overview.videos, icon: FileVideo }, { label: "Learners", value: overview.learners, icon: Users }, { label: "Completed", value: overview.completedViews, icon: Check }, { label: "Average", value: `${overview.averageProgress}%`, icon: Activity }, { label: "H5P events", value: overview.h5pEvents, icon: ListChecks }] : [];
   return <div className="space-y-5"><MetricGrid metrics={metrics} /><div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]"><Card><CardHeader><CardTitle>Course completion</CardTitle></CardHeader><CardContent className="space-y-3">{courses.map((course) => <CourseProgressRow key={course.id} course={course} />)}</CardContent></Card><Card><CardHeader><CardTitle>Recent activity</CardTitle></CardHeader><CardContent className="space-y-2">{progressRows.slice(0, 8).map((row) => <CompactItem key={row.id} title={row.user.name} detail={`${row.video.title} - ${formatPercent(row.percent)}`} />)}</CardContent></Card></div></div>;
@@ -1437,10 +1433,6 @@ function CompactItem({ title, detail }: { title: string; detail: string }) {
 
 function DataTable({ headers, rows }: { headers: string[]; rows: ReactNode[][] }) {
   return <div className="overflow-x-auto rounded-md border"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-muted text-xs uppercase text-muted-foreground"><tr>{headers.map((header) => <th key={header} className="px-3 py-2">{header}</th>)}</tr></thead><tbody className="divide-y bg-white">{rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex} className="px-3 py-2 align-middle">{cell}</td>)}</tr>)}</tbody></table></div>;
-}
-
-function ProgressTable({ rows }: { rows: ProgressReportRow[] }) {
-  return <div className="overflow-x-auto rounded-md border"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-muted text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2">Learner</th><th className="px-3 py-2">Course</th><th className="px-3 py-2">Video</th><th className="px-3 py-2">Progress</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Updated</th></tr></thead><tbody className="divide-y bg-white">{rows.map((row) => <tr key={row.id}><td className="px-3 py-2 font-medium">{row.user.name}</td><td className="px-3 py-2">{row.course?.title ?? "Standalone video"}</td><td className="px-3 py-2">{row.video.title}</td><td className="px-3 py-2">{formatPercent(row.percent)}</td><td className="px-3 py-2">{row.completed ? "Ready to certify" : "Evidence pending"}</td><td className="px-3 py-2 text-muted-foreground">{new Date(row.updatedAt).toLocaleString()}</td></tr>)}</tbody></table>{rows.length === 0 && <EmptyInline title="No progress rows" description="Learner progress will appear after students start assigned videos." />}</div>;
 }
 
 function EmptyState({ title, description }: { title: string; description: string }) {
